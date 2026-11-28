@@ -103,18 +103,18 @@
     </section>
 
     <section class="card">
-      <div class="card-h"><h2 id="jobTitle">Command</h2><div class="right"><span class="pill" id="jobHint"></span></div></div>
+      <div class="card-h"><h2 id="jobTitle">Command</h2><div class="right"><select id="shellSel" title="Shell quoting" style="background:var(--panel-2);border:1px solid var(--line);color:var(--dim);border-radius:999px;padding:5px 8px;font-size:11.5px"><option value="bash">bash</option><option value="powershell">PowerShell</option></select><span class="pill" id="jobHint"></span></div></div>
       <div class="card-b">
         <div class="fields" id="fields"></div>
-        <div class="cmd"><pre id="command"></pre><div class="copy"><button id="copy">Copy</button></div></div>
+        <div id="commands"></div>
         <div class="notes" id="notes"></div>
-        <div class="hintline">Shell-safe: paths and filters are quoted the way bash needs them. Paste it in a terminal where ffmpeg is installed.</div>
+        <div class="hintline">Shell-safe: paths and filters are quoted for bash or PowerShell (switch above). Paste it in a terminal where ffmpeg is installed.</div>
       </div>
     </section>
   </div>
 
   <footer>
-    <span>ffmpegchef 1.0.0</span>
+    <span>ffmpegchef 2.0.0</span>
     <span>Zero dependencies · one HTML page · <code>connect-src 'none'</code></span>
     <span class="sp">Also a CLI: <kbd>node cli.js --recipe compress --in "my reel.mp4" --set target=16</kbd></span>
   </footer>
@@ -127,7 +127,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var C = window.Ffmpegchef;
-  var state = { id: 'compress', values: {} };
+  var state = { id: 'compress', values: {}, shell: 'bash' };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
@@ -183,15 +183,21 @@
     var recipe = C.recipeById(state.id);
     $('jobTitle').textContent = recipe.label;
     $('jobHint').textContent = recipe.id;
-    var r = C.build(state.id, state.values);
-    $('command').textContent = r.command;
+    var r = C.build(state.id, state.values, { shell: state.shell });
+    var html = r.commands.map(function (cmd, i) {
+      var label = r.commands.length > 1 ? '<div style="font-size:11.5px;color:var(--dim);margin:12px 0 6px">Step ' + (i + 1) + ' of ' + r.commands.length + '</div>' : '';
+      return label + '<div class="cmd"><pre>' + esc(cmd) + '</pre><div class="copy"><button data-cmd="' + i + '">Copy</button></div></div>';
+    }).join('');
+    $('commands').innerHTML = html;
+    Array.prototype.forEach.call($('commands').querySelectorAll('.copy button'), function (b) {
+      b.addEventListener('click', function () { copyText(r.commands[Number(b.getAttribute('data-cmd'))]); });
+    });
     var notes = r.notes.map(function (n) { return '<div class="note"><span class="b">why</span><span>' + esc(n) + '</span></div>'; }).join('');
     var warns = r.warnings.map(function (w) { return '<div class="note warn"><span class="b">careful</span><span>' + esc(w) + '</span></div>'; }).join('');
     $('notes').innerHTML = notes + warns;
   }
 
-  $('copy').addEventListener('click', function () {
-    var text = $('command').textContent;
+  function copyText(text) {
     var toast = $('toast');
     function done() { toast.classList.add('on'); setTimeout(function () { toast.classList.remove('on'); }, 1400); }
     function fallback() {
@@ -202,7 +208,9 @@
     }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
     else fallback();
-  });
+  }
+
+  $('shellSel').addEventListener('change', function () { state.shell = $('shellSel').value; update(); });
 
   select('compress');
 })();
