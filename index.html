@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ffmpegchef - the ffmpeg command you actually need</title>
+<meta name="description" content="Pick a job, fill three fields, get a correct, shell-safe ffmpeg command with the reasoning and the traps. Offline, with a CLI.">
+<style>
+  :root {
+    --bg: #0d0a08;
+    --panel: #171210;
+    --panel-2: #110d0b;
+    --line: #2c2320;
+    --line-soft: #211a17;
+    --ink: #f4ece6;
+    --dim: #ab9a90;
+    --dimmer: #7b6b62;
+    --accent: #fb923c;
+    --accent-ink: #241003;
+    --warn: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(900px 420px at 10% -10%, rgba(251,146,60,.10), transparent 70%),
+      radial-gradient(700px 320px at 95% 0%, rgba(251,191,36,.05), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 26px 22px 60px; }
+  header { display: flex; align-items: center; gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--line-soft); }
+  .mark { width: 34px; height: 34px; flex: 0 0 34px; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 650; }
+  .brand p { margin: 0; color: var(--dim); font-size: 13px; }
+  .head-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .pill { font-size: 11.5px; color: var(--dim); border: 1px solid var(--line); background: var(--panel-2); padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill b { color: var(--accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 18px; margin-top: 20px; align-items: start; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 40%), var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .card-h { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line-soft); }
+  .card-h h2 { margin: 0; font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); font-weight: 650; }
+  .card-h .right { margin-left: auto; display: flex; gap: 8px; }
+  .card-b { padding: 14px 16px 16px; }
+  .job { display: block; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 9px 10px; cursor: pointer; color: var(--ink); margin-bottom: 2px; }
+  .job:hover { background: #1d1714; }
+  .job.on { background: #241a12; border-color: #4a331f; }
+  .job .l { font-size: 13.5px; font-weight: 600; }
+  .job .h { font-size: 11.5px; color: var(--dimmer); margin-top: 2px; }
+  .job.on .h { color: #b08b6a; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .field label { display: block; font-size: 11.5px; color: var(--dim); margin-bottom: 4px; }
+  .field input, .field select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 7px 9px; font: 12.5px var(--mono); }
+  .field input:focus, .field select:focus { outline: none; border-color: #4a3526; }
+  .field.full { grid-column: 1 / -1; }
+  .cmd { position: relative; margin-top: 16px; background: #0a0705; border: 1px solid #33261d; border-radius: 11px; padding: 14px; }
+  .cmd pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.7 var(--mono); color: #ffd7b0; }
+  .cmd .copy { position: absolute; top: 9px; right: 9px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: #1e1714; color: var(--ink); padding: 6px 10px; font-size: 12.5px; }
+  button:hover { background: #271e19; border-color: #3a2c24; }
+  .notes { margin-top: 14px; }
+  .note { display: flex; gap: 9px; font-size: 13px; color: #cfc0b6; padding: 6px 0; }
+  .note .b { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+  .note.warn .b { color: var(--warn); }
+  .note.warn { color: #f0dcc0; }
+  .hintline { color: var(--dimmer); font-size: 12px; margin-top: 10px; }
+  footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line-soft); color: var(--dimmer); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  footer .sp { margin-left: auto; }
+  kbd { font: 11px var(--mono); background: #1e1714; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: var(--dim); }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #241a12; border: 1px solid #4a331f; color: #ffd7b0; padding: 9px 14px; border-radius: 9px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="mark" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="31" height="31" rx="8" stroke="#33261d" stroke-width="1.6"/>
+      <path d="M12 10.5l9 6.5-9 6.5z" fill="#fb923c"/>
+      <rect x="23" y="11" width="3" height="12" rx="1.5" fill="#6b4a30"/>
+    </svg>
+    <div class="brand">
+      <h1>ffmpegchef</h1>
+      <p>The ffmpeg command you actually need.</p>
+    </div>
+    <div class="head-right">
+      <span class="pill"><b>100% offline</b> · no uploads, no telemetry</span>
+      <a class="pill" href="https://github.com/eslam-tohamy2026/ffmpegchef">GitHub</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-h"><h2>What are you trying to do?</h2></div>
+      <div class="card-b" id="jobs"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2 id="jobTitle">Command</h2><div class="right"><span class="pill" id="jobHint"></span></div></div>
+      <div class="card-b">
+        <div class="fields" id="fields"></div>
+        <div class="cmd"><pre id="command"></pre><div class="copy"><button id="copy">Copy</button></div></div>
+        <div class="notes" id="notes"></div>
+        <div class="hintline">Shell-safe: paths and filters are quoted the way bash needs them. Paste it in a terminal where ffmpeg is installed.</div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <span>ffmpegchef 1.0.0</span>
+    <span>Zero dependencies · one HTML page · <code>connect-src 'none'</code></span>
+    <span class="sp">Also a CLI: <kbd>node cli.js --recipe compress --in "my reel.mp4" --set target=16</kbd></span>
+  </footer>
+</div>
+<div class="toast" id="toast">Copied</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var C = window.Ffmpegchef;
+  var state = { id: 'compress', values: {} };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  function renderJobs() {
+    $('jobs').innerHTML = C.RECIPES.map(function (r) {
+      return '<button class="job' + (r.id === state.id ? ' on' : '') + '" data-id="' + r.id + '">' +
+        '<div class="l">' + esc(r.label) + '</div><div class="h">' + esc(r.hint) + '</div></button>';
+    }).join('');
+    Array.prototype.forEach.call($('jobs').querySelectorAll('.job'), function (b) {
+      b.addEventListener('click', function () { select(b.getAttribute('data-id')); });
+    });
+  }
+
+  function select(id) {
+    state.id = id;
+    state.values = C.defaults(id);
+    state.values.input = 'input.mp4';
+    renderJobs();
+    renderFields();
+    update();
+  }
+
+  function renderFields() {
+    var recipe = C.recipeById(state.id);
+    var html = '<div class="field full"><label for="f-input">Input file</label><input id="f-input" data-k="input" value="' + esc(state.values.input || 'input.mp4') + '"></div>';
+    recipe.fields.forEach(function (f) {
+      if (f.type === 'select') {
+        html += '<div class="field"><label for="f-' + f.k + '">' + esc(f.label) + '</label><select id="f-' + f.k + '" data-k="' + f.k + '">' +
+          f.options.map(function (o) {
+            return '<option value="' + esc(o[0]) + '"' + (String(state.values[f.k]) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+          }).join('') + '</select></div>';
+      } else {
+        html += '<div class="field"><label for="f-' + f.k + '">' + esc(f.label) + '</label><input id="f-' + f.k + '" data-k="' + f.k + '" type="' + (f.type === 'number' ? 'number' : 'text') + '" value="' + esc(state.values[f.k]) + '"></div>';
+      }
+    });
+    html += '<div class="field full"><label for="f-output">Output file (optional)</label><input id="f-output" data-k="output" value="' + esc(state.values.output || '') + '" placeholder="' + esc(recipe.build(C.defaults(state.id)).out) + '"></div>';
+    $('fields').innerHTML = html;
+
+    Array.prototype.forEach.call($('fields').querySelectorAll('input, select'), function (el) {
+      function onChange() {
+        var k = el.getAttribute('data-k');
+        state.values[k] = el.value;
+        update();
+      }
+      el.addEventListener('input', onChange);
+      el.addEventListener('change', onChange);
+    });
+  }
+
+  function update() {
+    var recipe = C.recipeById(state.id);
+    $('jobTitle').textContent = recipe.label;
+    $('jobHint').textContent = recipe.id;
+    var r = C.build(state.id, state.values);
+    $('command').textContent = r.command;
+    var notes = r.notes.map(function (n) { return '<div class="note"><span class="b">why</span><span>' + esc(n) + '</span></div>'; }).join('');
+    var warns = r.warnings.map(function (w) { return '<div class="note warn"><span class="b">careful</span><span>' + esc(w) + '</span></div>'; }).join('');
+    $('notes').innerHTML = notes + warns;
+  }
+
+  $('copy').addEventListener('click', function () {
+    var text = $('command').textContent;
+    var toast = $('toast');
+    function done() { toast.classList.add('on'); setTimeout(function () { toast.classList.remove('on'); }, 1400); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove(); done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  });
+
+  select('compress');
+})();
+</script>
+</body>
+</html>
